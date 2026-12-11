@@ -1,70 +1,53 @@
+import json
 import hashlib
-import time
-
-
+from dataclasses import dataclass,field
+@dataclass(frozen=True)  # making the transaction immutable
 class Transaction:
-    """
-    Represents an account-based transfer of coins between two parties.
-    """
+    sender: str
+    receiver: str
+    amount: int
+    nonce: int
+    tx_id: str =field(init=False)
 
-    def __init__(self, sender: str, receiver: str, amount: float, timestamp: float = None):
-        self.sender = sender
-        self.receiver = receiver
-        self.amount = amount
-        self.timestamp = timestamp if timestamp is not None else time.time()
-        self.tx_id = self.compute_hash()
+    def __post_init__(self): # to store the tx_id as an attribute
+        if not self.is_valid():
+            raise ValueError("invalid transaction")
+        object.__setattr__(self, "tx_id", self.compute_hash())
+    def is_valid(self) -> bool:
+        if type(self.amount) is not int :
+            return False
+        if type(self.sender) is not str or type(self.receiver) is not str :
+            return False
+        if type(self.nonce) is not int :
+            return False
+        if self.sender.strip() == "" or self.receiver.strip()=="":
+            return False
+        if self.sender == self.receiver :
+            return False
+        if self.amount <=0 :
+            return False
+        if self.nonce < 0 :
+            return False
+        return True
 
-    def compute_hash(self) -> str:
-        """
-        Cryptographic fingerprint of this transaction.
-        Even if sender, receiver, and amount are identical, timestamp ensures unique tx_id.
-        """
-        tx_string = f"{self.sender}:{self.receiver}:{self.amount}:{self.timestamp}"
-        return hashlib.sha256(tx_string.encode("utf-8")).hexdigest()
+    def to_dict(self) -> dict: # converting a transaction to a dictionary for later hash
+        data ={
+            "sender": self.sender,
+            "receiver":self.receiver,
+            "amount": self.amount,
+            "nonce":self.nonce
+        }
+        return data
 
-    def is_valid(self) -> tuple[bool, str]:
-        """
-        Basic structural validation of the transaction.
-        """
-        if self.amount <= 0:
-            return False, "Transaction amount must be strictly greater than 0."
+    def serialization(self) -> bytes: #converting to bytes for sha-256 input
+        data = self.to_dict()
+        serialized= json.dumps(
+           data,
+           sort_keys= True,
+           separators=(",",":") 
+        )
+        return serialized.encode("utf-8")
 
-        if not self.receiver:
-            return False, "Transaction must specify a valid receiver."
-
-        # A Coinbase transaction has no sender (minted by the system)
-        if self.sender == "COINBASE":
-            return True, "Valid Coinbase transaction."
-
-        if not self.sender:
-            return False, "Regular transactions must specify a valid sender."
-
-        if self.sender == self.receiver:
-            return False, "Sender cannot transfer coins to themselves."
-
-        return True, "Transaction is structurally valid."
-
-    def __repr__(self) -> str:
-        if self.sender == "COINBASE":
-            return f"Tx[COINBASE -> {self.receiver}: {self.amount} coins (tx_id: {self.tx_id[:8]}...)]"
-        return f"Tx[{self.sender} -> {self.receiver}: {self.amount} coins (tx_id: {self.tx_id[:8]}...)]"
-
-
-if __name__ == "__main__":
-    print("=== Testing Transaction Class ===")
-    tx1 = Transaction("Alice", "Bob", 10.0)
-    print(f"Created: {tx1}")
-    print(f"Full TxID: {tx1.tx_id}")
-    valid, reason = tx1.is_valid()
-    print(f"Validity: {valid} ({reason})\n")
-
-    print("=== Testing Coinbase Transaction ===")
-    coinbase = Transaction("COINBASE", "Miner1", 50.0)
-    print(f"Created: {coinbase}")
-    valid, reason = coinbase.is_valid()
-    print(f"Validity: {valid} ({reason})\n")
-
-    print("=== Testing Invalid Transaction (Negative Amount) ===")
-    bad_tx = Transaction("Alice", "Bob", -5.0)
-    valid, reason = bad_tx.is_valid()
-    print(f"Validity: {valid} ({reason})")
+    def compute_hash(self) -> str: #compute hash
+        data = self.serialization()
+        return hashlib.sha256(data).hexdigest()
