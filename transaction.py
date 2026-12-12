@@ -13,7 +13,8 @@ class Transaction:
         if not self.is_valid():
             raise ValueError("invalid transaction")
         object.__setattr__(self, "tx_id", self.compute_hash())
-    def is_valid(self) -> bool:
+    
+    def is_valid(self) -> bool:  # basic transaction validation
         if type(self.amount) is not int :
             return False
         if type(self.sender) is not str or type(self.receiver) is not str :
